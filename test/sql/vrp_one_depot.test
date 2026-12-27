@@ -1,0 +1,95 @@
+# name: test/sql/vrp_one_depot.test
+# description: deliveries from one depot with capacities and time windows
+# group: [sql]
+
+#
+# Problem from pgRouting's sample data, tools/testers/solomon_100_rc101.data.pg
+# (CC BY-SA 3.0). pgRouting's own answer uses three vehicles and 460; trying
+# every plan shows that two are enough, for a total of 368.7494.
+
+require duckrouting
+
+statement ok
+CREATE TABLE orders AS SELECT * FROM (VALUES
+  (1,40,50,0,0,240,0),(2,25,85,20,145,175,10),(3,22,75,30,50,80,10),(4,22,85,10,109,139,10),
+  (5,20,80,40,141,171,10),(6,20,85,20,41,71,10),(7,18,75,20,95,125,10),(8,15,75,20,79,109,10),
+  (9,15,80,10,91,121,10),(10,10,35,20,91,121,10),(11,10,40,30,119,149,10))
+  t(id,x,y,order_unit,open_time,close_time,service_time);
+
+statement ok
+CREATE TABLE vehicles AS SELECT i AS vehicle_id, 200 AS capacity, 5 AS case_no FROM range(1, 4) t(i);
+
+statement ok
+CREATE TABLE matrix AS SELECT a.id AS src_id, b.id AS dest_id,
+  sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2) AS cost, cost AS distance, cost AS traveltime
+FROM orders a, orders b WHERE a.id <> b.id;
+
+statement ok
+CREATE TABLE plan AS SELECT row_number() OVER () AS n, * FROM duckrouting_vrp_one_depot(
+  'FROM orders', 'FROM vehicles', 'FROM matrix', 1);
+
+query IIIIRT
+SELECT oid, opos, vid, (SELECT count(DISTINCT vid) FROM plan WHERE vid > 0), tarrival, abs(tdepart - 368.7494) < 0.001
+FROM plan ORDER BY n DESC LIMIT 1;
+----
+-1	0	0	2	-1	true
+
+# Loaded once at the depot and delivered once, by the same vehicle.
+query III
+SELECT count(*), min(c), max(c) FROM (SELECT oid, vid, count(*) AS c FROM plan WHERE oid > 0 GROUP BY ALL);
+----
+10	2	2
+
+# A route is the depot, its orders loaded, its orders delivered, the depot.
+query I
+SELECT count(*) FROM (SELECT vid, count(*) AS stops, count(*) FILTER (oid > 0) AS orders, max(opos) AS last,
+  count(*) FILTER (oid = -1 AND opos = 1) AS first, count(*) FILTER (oid > 0 AND tdepart = 0) AS loaded
+  FROM plan WHERE vid > 0 GROUP BY vid)
+WHERE stops <> last OR first <> 1 OR loaded <> orders / 2 OR stops <> orders + 2;
+----
+0
+
+query I
+SELECT count(*) FROM (SELECT oid, max_by(tarrival, opos) AS arrives, max(tdepart) AS departs FROM plan WHERE oid > 0 GROUP BY oid)
+JOIN orders ON id = oid
+WHERE greatest(arrives, open_time) > close_time OR abs(departs - greatest(arrives, open_time) - service_time) > 1e-6;
+----
+0
+
+query I
+SELECT count(*) FROM (SELECT vid, sum(order_unit) / 2 AS load FROM plan JOIN orders ON id = oid GROUP BY vid) WHERE load > 200;
+----
+0
+
+# The depot's service time is loading time before leaving.
+query IIRR
+SELECT oid, opos, tarrival, tdepart FROM duckrouting_vrp_one_depot(
+  'SELECT * FROM (VALUES (1,0,10,99,5),(2,1,0,99,2)) t(id,order_unit,open_time,close_time,service_time)',
+  'SELECT 7 AS vehicle_id, 1 AS capacity',
+  'SELECT * FROM (VALUES (1,2,4.0),(2,1,6.0)) t(src_id,dest_id,traveltime)', 1);
+----
+-1	1	0	10
+2	2	10	15
+2	3	19	21
+-1	4	27	27
+-1	0	-1	27
+
+statement error
+FROM duckrouting_vrp_one_depot('FROM orders', 'FROM vehicles', 'FROM matrix', 99);
+----
+depot 99 is not in the orders query
+
+statement error
+FROM duckrouting_vrp_one_depot('SELECT * REPLACE (10 AS order_unit) FROM orders', 'FROM vehicles', 'FROM matrix', 1);
+----
+the depot's 'order_unit' must be 0
+
+statement error
+FROM duckrouting_vrp_one_depot('FROM orders', 'FROM vehicles', 'SELECT * EXCLUDE (traveltime) FROM matrix', 1);
+----
+traveltime
+
+statement error
+FROM duckrouting_vrp_one_depot('FROM orders', 'FROM vehicles', 'FROM matrix', NULL);
+----
+NULL

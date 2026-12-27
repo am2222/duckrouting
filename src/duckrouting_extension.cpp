@@ -96,6 +96,10 @@ static void LoadInternal(ExtensionLoader &loader) {
 
 	loader.RegisterFunction(Documented(duckrouting::GetTspFunction()));
 	loader.RegisterFunction(Documented(duckrouting::GetTspEuclideanFunction()));
+	loader.RegisterFunction(Documented(duckrouting::GetPickDeliverFunction()));
+	loader.RegisterFunction(Documented(duckrouting::GetPickDeliverEuclideanFunction()));
+	loader.RegisterFunction(Documented(duckrouting::GetVrpOneDepotFunction()));
+	loader.RegisterFunction(Documented(duckrouting::GetVrpFunction()));
 
 	loader.RegisterFunction(Documented(duckrouting::GetContractionHierarchiesFunction()));
 	loader.RegisterFunction(Documented(duckrouting::GetWithPointsDDFunction()));

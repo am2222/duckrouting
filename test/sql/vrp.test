@@ -1,0 +1,347 @@
+# name: test/sql/vrp.test
+# description: general vehicle routing, one feature at a time
+# group: [sql]
+
+#
+# Every place is a point on a line and a leg costs its length, so the best plan
+# of each case can be worked out by hand.
+
+require duckrouting
+
+statement ok
+CREATE TABLE line AS SELECT a AS start_vid, b AS end_vid, abs(a - b)::DOUBLE AS agg_cost
+FROM range(-10, 101) x(a), range(-10, 101) y(b);
+
+statement ok
+CREATE TABLE van AS SELECT 1 AS id, 0 AS start_node_id, 0 AS end_node_id;
+
+# --- deliveries are on board from the start ---------------------------------
+
+query ITIIRRRRRRI
+FROM duckrouting_vrp('SELECT i AS id, 1 AS demand, i AS d_node_id, i AS d_open FROM range(1, 4) t(i)', 'FROM van', 'FROM line')
+SELECT vehicle_id, stop_type, node_id, stop_seq, cargo, CASE stop_type WHEN 'start' THEN cost END, arrival_time, wait_time, service_time, departure_time, seq
+WHERE stop_type IN ('start', 'end') ORDER BY seq;
+----
+1	start	0	1	3	0	0	0	0	0	1
+1	end	0	5	0	NULL	6	0	0	6	5
+
+query RI
+SELECT sum(cost), count(*) FILTER (stop_type = 'delivery') FROM duckrouting_vrp(
+  'SELECT i AS id, 1 AS demand, i AS d_node_id FROM range(1, 4) t(i)', 'FROM van', 'FROM line');
+----
+6	3
+
+# --- pickups stay on board to the end ---------------------------------------
+
+query RR
+SELECT sum(cost), max(cargo) FILTER (stop_type = 'end') FROM duckrouting_vrp(
+  'SELECT i AS id, 1 AS demand, i AS p_node_id FROM range(1, 4) t(i)', 'FROM van', 'FROM line');
+----
+6	3
+
+# A van of 2 can swap 2 deliveries for 2 pickups on the way, but not carry all 4.
+query RR
+SELECT sum(cost), max(cargo) FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1,2,3,NULL),(2,2,NULL,5)) t(id,demand,d_node_id,p_node_id)',
+  'SELECT *, 2 AS capacity FROM van', 'FROM line');
+----
+10	2
+
+# What is picked up on the way is not what another order is waiting for, so a full
+# van has to pass the pickup, deliver, and come back.
+query R
+SELECT sum(cost) FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1,2,5,NULL),(2,2,NULL,3)) t(id,demand,d_node_id,p_node_id)',
+  'SELECT 1 AS id, 0 AS start_node_id, 2 AS capacity', 'FROM line');
+----
+7
+
+# --- both, in the right order -----------------------------------------------
+
+query TI
+SELECT stop_type, node_id FROM duckrouting_vrp(
+  'SELECT 1 AS id, 0 AS demand, 5 AS p_node_id, 2 AS d_node_id', 'FROM van', 'FROM line') ORDER BY seq;
+----
+start	0
+pickup	5
+delivery	2
+end	0
+
+# --- optional orders --------------------------------------------------------
+
+query ITIIIRRRR
+SELECT seq, stop_type, order_id, vehicle_id, node_id, cost, arrival_time, departure_time, cargo FROM duckrouting_vrp(
+  'SELECT 4 AS id, 10 AS d_node_id, 5 AS penalty', 'FROM van', 'FROM line');
+----
+1	unassigned	4	NULL	NULL	5	NULL	NULL	NULL
+
+query RI
+SELECT sum(cost), count(*) FILTER (stop_type = 'unassigned') FROM duckrouting_vrp(
+  'SELECT 4 AS id, 10 AS d_node_id, 50 AS penalty', 'FROM van', 'FROM line');
+----
+20	0
+
+query RI
+SELECT sum(cost), count(*) FROM duckrouting_vrp(
+  'SELECT 4 AS id, 10 AS p_node_id, 11 AS d_node_id, 5 AS penalty', 'FROM van', 'FROM line');
+----
+5	1
+
+# One that fits no vehicle is left out; a required one is an error.
+query RI
+SELECT sum(cost), count(*) FILTER (stop_type = 'unassigned') FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1,9,1,5),(2,1,1,NULL)) t(id,demand,d_node_id,penalty)', 'SELECT *, 2 AS capacity FROM van', 'FROM line');
+----
+7	1
+
+query I
+SELECT count(*) FROM duckrouting_vrp('SELECT 1 AS id, 1 AS d_node_id WHERE false', 'FROM van', 'FROM line');
+----
+0
+
+# --- which vehicle, and from where ------------------------------------------
+
+query I
+SELECT DISTINCT vehicle_id FROM duckrouting_vrp(
+  'SELECT 1 AS id, 3 AS d_node_id, [2] AS vehicle_ids',
+  'SELECT i AS id, 0 AS start_node_id, 0 AS end_node_id FROM range(1, 4) t(i)', 'FROM line');
+----
+2
+
+query RI
+SELECT sum(cost), count(DISTINCT vehicle_id) FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1,1),(2,99)) t(id,d_node_id)',
+  'SELECT * FROM (VALUES (1,0,0),(2,100,100)) t(id,start_node_id,end_node_id)', 'FROM line');
+----
+4	2
+
+# --- a route that need not return -------------------------------------------
+
+query RI
+SELECT sum(cost), max(node_id) FILTER (stop_type = 'end') FROM duckrouting_vrp(
+  'SELECT i AS id, i AS d_node_id FROM range(1, 4) t(i)', 'SELECT 1 AS id, 0 AS start_node_id', 'FROM line');
+----
+3	3
+
+# --- limits and costs of a vehicle ------------------------------------------
+
+query RI
+SELECT sum(cost), count(DISTINCT vehicle_id) FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1,5),(2,-5)) t(id,d_node_id)',
+  'SELECT i AS id, 0 AS start_node_id, 0 AS end_node_id, 10 AS max_duration FROM range(1, 3) t(i)', 'FROM line');
+----
+20	2
+
+query RIR
+SELECT sum(cost), count(DISTINCT vehicle_id), max(cost) FILTER (stop_type = 'start') FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1,5),(2,-5)) t(id,d_node_id)',
+  'SELECT i AS id, 0 AS start_node_id, 0 AS end_node_id, 100 AS fixed_cost FROM range(1, 3) t(i)', 'FROM line');
+----
+120	1	100
+
+# --- time that is not the cost ----------------------------------------------
+
+query RR
+SELECT sum(cost), sum(travel_time) FROM duckrouting_vrp(
+  'SELECT i AS id, i AS d_node_id FROM range(1, 4) t(i)', 'FROM van', 'SELECT *, agg_cost * 2 AS travel_time FROM line', factor => 9);
+----
+6	12
+
+query RR
+SELECT sum(cost), sum(travel_time) FROM duckrouting_vrp(
+  'SELECT i AS id, i AS d_node_id FROM range(1, 4) t(i)', 'FROM van', 'FROM line', factor => 9);
+----
+6	54
+
+# --- breaks -----------------------------------------------------------------
+
+# In the middle of a drive.
+query TIRRRRR
+SELECT stop_type, node_id, travel_time, arrival_time, wait_time, service_time, departure_time FROM duckrouting_vrp(
+  'SELECT 1 AS id, 10 AS d_node_id',
+  'SELECT *, 5 AS break_open, 5 AS break_close, 3 AS break_duration FROM van', 'FROM line') ORDER BY seq;
+----
+start	0	0	0	0	0	0
+break	NULL	5	5	0	3	8
+delivery	10	5	13	0	0	13
+end	0	10	23	0	0	23
+
+# A route that is over before the break needs none.
+query I
+SELECT count(*) FROM duckrouting_vrp('SELECT 1 AS id, 1 AS d_node_id',
+  'SELECT *, 50 AS break_open, 60 AS break_close, 3 AS break_duration FROM van', 'FROM line') WHERE stop_type = 'break';
+----
+0
+
+# A break during the route counts towards its longest duration.
+query R
+SELECT sum(cost) FROM duckrouting_vrp('SELECT 1 AS id, 10 AS d_node_id, 0 AS d_open, 13 AS d_close',
+  'SELECT *, 5 AS break_open, 5 AS break_close, 3 AS break_duration, 23 AS max_duration FROM van', 'FROM line');
+----
+20
+
+statement error
+FROM duckrouting_vrp('SELECT 1 AS id, 10 AS d_node_id, 0 AS d_open, 13 AS d_close',
+  'SELECT *, 5 AS break_open, 5 AS break_close, 3 AS break_duration, 22 AS max_duration FROM van', 'FROM line');
+----
+no plan was found
+
+# NULL means this vehicle has no break.
+query I
+SELECT count(*) FROM duckrouting_vrp('SELECT 1 AS id, 10 AS d_node_id',
+  'SELECT *, NULL AS break_open, NULL AS break_close, NULL AS break_duration FROM van', 'FROM line');
+----
+3
+
+# --- leaving late rather than waiting ---------------------------------------
+
+query TRRR
+SELECT stop_type, arrival_time, wait_time, departure_time FROM duckrouting_vrp(
+  'SELECT 1 AS id, 5 AS d_node_id, 20 AS d_open', 'FROM van', 'FROM line') ORDER BY seq;
+----
+start	15	0	15
+delivery	20	0	20
+end	25	0	25
+
+# --- errors -----------------------------------------------------------------
+
+statement error
+FROM duckrouting_vrp('SELECT 1 AS id, NULL AS p_node_id, NULL AS d_node_id', 'FROM van', 'FROM line');
+----
+order 1 has neither a pickup nor a delivery
+
+statement error
+FROM duckrouting_vrp('SELECT 1 AS id, 1 AS d_node_id, [1, 8] AS vehicle_ids', 'FROM van', 'FROM line');
+----
+order 1: vehicle 8 in 'vehicle_ids' is not in the vehicles query
+
+statement error
+FROM duckrouting_vrp('SELECT 1 AS id, 1 AS d_node_id, []::BIGINT[] AS vehicle_ids', 'FROM van', 'FROM line');
+----
+'vehicle_ids' must not be empty
+
+statement error
+FROM duckrouting_vrp('SELECT 1 AS id, 1 AS d_node_id, -1 AS penalty', 'FROM van', 'FROM line');
+----
+'penalty' must not be negative
+
+statement error
+FROM duckrouting_vrp('SELECT 1 AS id, 1 AS d_node_id', 'SELECT *, 5 AS break_open FROM van', 'FROM line');
+----
+needs all of break_open, break_close and break_duration
+
+statement error
+FROM duckrouting_vrp('SELECT 1 AS id, 9 AS demand, 1 AS d_node_id', 'SELECT *, 2 AS capacity FROM van', 'FROM line');
+----
+order 1 needs more capacity
+
+statement error
+FROM duckrouting_vrp('SELECT 1 AS id, 1 AS d_node_id', 'FROM van', 'SELECT *, -1 AS travel_time FROM line');
+----
+travel_time
+
+# --- a crowded problem with no plan is an error, not an endless search -------
+
+statement error
+FROM duckrouting_vrp(
+  'SELECT i AS id, 1 AS demand, i AS d_node_id, i AS d_open, i + 40 AS d_close, 5 AS d_service FROM range(1, 61) t(i)',
+  'SELECT i AS id, 0 AS start_node_id, 0 AS end_node_id, 12 AS capacity, 150 AS end_close FROM range(1, 6) t(i)', 'FROM line');
+----
+no plan was found that serves every order
+
+# --- breaks on days of ordinary length ---------------------------------------
+
+# In minutes: a shift from 8:00 to 17:00 with half an hour off from noon.
+query RRI
+SELECT sum(cost), max(departure_time) - min(departure_time), count(*) FILTER (stop_type = 'break') FROM duckrouting_vrp(
+  'SELECT 1 AS id, 2 AS d_node_id',
+  'SELECT 1 AS id, 1 AS start_node_id, 1 AS end_node_id, 480 AS start_open, 1020 AS end_close, 720 AS break_open, 780 AS break_close, 30 AS break_duration',
+  'SELECT * FROM (VALUES (1,2,240.0),(2,1,240.0)) t(start_vid,end_vid,agg_cost)');
+----
+480	510	1
+
+# In seconds, since 1970, with several stops.
+query RRI
+SELECT sum(cost), max(departure_time) - min(departure_time), count(*) FILTER (stop_type = 'break') FROM duckrouting_vrp(
+  'SELECT i AS id, i AS d_node_id, 900 AS d_service FROM range(1, 9) t(i)',
+  'SELECT 1 AS id, 0 AS start_node_id, 0 AS end_node_id, 1700028800 AS start_open, 1700061200 AS end_close, 1700043200 AS break_open, 1700046800 AS break_close, 1800 AS break_duration',
+  'SELECT start_vid, end_vid, agg_cost * 1200.5 AS agg_cost FROM line');
+----
+19208	28208	1
+
+# A break must not make optional orders look impossible.
+query RI
+SELECT sum(cost), count(*) FILTER (stop_type = 'unassigned') FROM duckrouting_vrp(
+  'SELECT i AS id, i AS d_node_id, 1000 AS penalty FROM range(1, 9) t(i)',
+  'SELECT 1 AS id, 0 AS start_node_id, 0 AS end_node_id, 480 AS start_open, 1020 AS end_close, 540 AS break_open, 600 AS break_close, 30 AS break_duration',
+  'SELECT start_vid, end_vid, agg_cost * 15 AS agg_cost FROM line');
+----
+240	0
+
+# --- very large and very small numbers ---------------------------------------
+
+# The largest BIGINT as "no limit".
+query R
+SELECT sum(cost) FROM duckrouting_vrp(
+  'SELECT 1 AS id, 5 AS d_node_id, 9223372036854775807 AS d_close',
+  'SELECT *, 9223372036854775807 AS end_close, 9223372036854775807 AS max_duration, 9223372036854775807 AS capacity,
+     3 AS break_open, 9223372036854775807 AS break_close, 1 AS break_duration FROM van', 'FROM line');
+----
+10
+
+# A leg far longer than any shift is simply not driven.
+query R
+SELECT sum(cost) FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1,2),(2,3)) t(id,d_node_id)', 'SELECT 1 AS id, 1 AS start_node_id, 1 AS end_node_id, 50 AS end_close',
+  'SELECT * FROM (VALUES (1,2,4.0),(2,3,4.0),(3,1,4.0),(2,1,1e15),(3,2,1e15),(1,3,1e15)) t(start_vid,end_vid,agg_cost)');
+----
+12
+
+# Thirds that fill the van exactly.
+query I
+SELECT count(*) FILTER (stop_type = 'delivery') FROM duckrouting_vrp(
+  'SELECT i AS id, i AS d_node_id, 1/3 AS demand FROM range(1, 4) t(i)', 'SELECT *, 1 AS capacity FROM van', 'FROM line');
+----
+3
+
+query I
+SELECT count(*) FILTER (stop_type = 'delivery') FROM duckrouting_vrp(
+  'SELECT i AS id, i AS d_node_id, i * 7.123456789 AS demand FROM range(1, 8) t(i)',
+  'SELECT *, (SELECT sum(i * 7.123456789) FROM range(1, 8) t(i)) AS capacity FROM van', 'FROM line');
+----
+7
+
+# Fractions of a second on a Unix clock.
+query I
+SELECT count(*) FILTER (stop_type = 'delivery') FROM duckrouting_vrp(
+  'SELECT i AS id, i AS d_node_id, CASE i WHEN 15 THEN 1700000006 END AS d_close FROM range(1, 16) t(i)',
+  'SELECT 1 AS id, 0 AS start_node_id, 1700000000 AS start_open', 'SELECT start_vid, end_vid, agg_cost * 0.4 AS agg_cost FROM line');
+----
+15
+
+# A penalty that means "really must serve" does not drown out the travel cost.
+query TI
+SELECT sum(cost) < 0.0601, count(*) FILTER (stop_type = 'unassigned') FROM duckrouting_vrp(
+  'SELECT i AS id, (i * 7) % 31 AS d_node_id, 1e14 AS penalty FROM range(1, 31) t(i)', 'FROM van',
+  'SELECT start_vid, end_vid, agg_cost * 0.001 AS agg_cost FROM line');
+----
+true	0
+
+query RI
+SELECT sum(cost), count(*) FILTER (stop_type = 'unassigned') FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1, 5, 1e18), (2, 90, 3.0)) t(id, d_node_id, penalty)', 'FROM van', 'FROM line');
+----
+13	1
+
+# An optional order nobody can reach is left out; a required one is an error.
+query I
+SELECT order_id FROM duckrouting_vrp(
+  'SELECT * FROM (VALUES (1, 5, 9), (2, 999, 3)) t(id, d_node_id, penalty)', 'SELECT 1 AS id, 5 AS start_node_id', 'FROM line')
+WHERE stop_type = 'unassigned';
+----
+2
+
+statement error
+FROM duckrouting_vrp('SELECT 2 AS id, 999 AS d_node_id', 'FROM van', 'FROM line');
+----
+node 999 is not in the matrix

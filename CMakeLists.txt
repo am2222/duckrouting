@@ -4,8 +4,10 @@ cmake_minimum_required(VERSION 3.5)
 set(TARGET_NAME duckrouting)
 
 # Dependencies are declared in ./vcpkg.json and resolved here. The routing
-# algorithms are built on the Boost Graph Library.
+# algorithms are built on the Boost Graph Library; vehicle routing on OR-Tools,
+# whose port lives in ./vcpkg_ports because upstream vcpkg has none.
 find_package(boost_graph REQUIRED CONFIG)
+find_package(ortools REQUIRED CONFIG)
 
 set(EXTENSION_NAME ${TARGET_NAME}_extension)
 set(LOADABLE_EXTENSION_NAME ${TARGET_NAME}_loadable_extension)
@@ -43,14 +45,29 @@ set(EXTENSION_SOURCES
     src/geometry.cpp
     src/transform.cpp
     src/trsp.cpp
-    src/map_match.cpp)
+    src/map_match.cpp
+    src/vrp_solver.cpp
+    src/vrp_input.cpp
+    src/vrp.cpp)
 
 build_static_extension(${TARGET_NAME} ${EXTENSION_SOURCES})
+if(EMSCRIPTEN)
+  # DuckDB links WebAssembly extensions with a command of its own, which ignores
+  # target_link_libraries. Anything missing there only fails when it is called.
+  # -Bsymbolic makes the libraries call their own functions directly; otherwise
+  # their start-up code runs before those calls are resolved and loading fails.
+  file(GLOB WASM_LIBRARIES
+       "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib/*.a")
+  list(FILTER WASM_LIBRARIES EXCLUDE REGEX "libprotoc")
+  set(DUCKDB_EXTENSION_DUCKROUTING_LINKED_LIBS -Wl,-Bsymbolic ${WASM_LIBRARIES})
+endif()
+
 build_loadable_extension(${TARGET_NAME} " " ${EXTENSION_SOURCES})
 
-# Link Boost.Graph into both the static library and the loadable extension
-target_link_libraries(${EXTENSION_NAME} Boost::graph)
-target_link_libraries(${LOADABLE_EXTENSION_NAME} Boost::graph)
+# Link Boost.Graph and OR-Tools into both the static library and the loadable
+# extension
+target_link_libraries(${EXTENSION_NAME} Boost::graph ortools::ortools)
+target_link_libraries(${LOADABLE_EXTENSION_NAME} Boost::graph ortools::ortools)
 
 install(
   TARGETS ${EXTENSION_NAME}

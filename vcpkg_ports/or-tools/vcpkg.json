@@ -1,0 +1,29 @@
+{
+  "name": "or-tools",
+  "version": "9.15",
+  "description": "Google OR-Tools, reduced to the routing library and the solvers it depends on.",
+  "homepage": "https://developers.google.com/optimization",
+  "license": "Apache-2.0",
+  "dependencies": [
+    "abseil",
+    {
+      "name": "bzip2",
+      "default-features": false
+    },
+    "protobuf",
+    {
+      "name": "protobuf",
+      "host": true
+    },
+    "re2",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    },
+    "zlib"
+  ]
+}

@@ -455,6 +455,10 @@ duckdb::TableFunctionSet GetWithPointsDDFunction();
 
 duckdb::TableFunctionSet GetTspFunction();
 duckdb::TableFunctionSet GetTspEuclideanFunction();
+duckdb::TableFunctionSet GetPickDeliverFunction();
+duckdb::TableFunctionSet GetPickDeliverEuclideanFunction();
+duckdb::TableFunctionSet GetVrpOneDepotFunction();
+duckdb::TableFunctionSet GetVrpFunction();
 
 duckdb::TableFunctionSet GetAStarFunction();
 duckdb::TableFunctionSet GetAStarCostFunction();

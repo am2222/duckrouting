@@ -13,7 +13,7 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/duckrouting/icon.svg' }]],
 
   // Repo docs that are not part of the site.
-  srcExclude: ['UPDATING.md'],
+  srcExclude: ['UPDATING.md', 'superpowers/**'],
 
   vite: {
     // MapLibre starts its worker with { type: 'module' }, so the worker chunk
@@ -54,6 +54,7 @@ export default defineConfig({
           { text: 'Graph analysis', link: '/functions/analysis' },
           { text: 'Maximum flow', link: '/functions/flow' },
           { text: 'Travelling salesman', link: '/functions/tsp' },
+          { text: 'Vehicle routing', link: '/functions/vehicle-routing' },
           { text: 'Contraction & points', link: '/functions/contraction' },
           { text: 'Map matching', link: '/functions/map-matching' }
         ]

@@ -77,6 +77,7 @@ functions want `capacity` and `reverse_capacity` instead of costs, and the
 | [Contraction & points](https://am2222.github.io/duckrouting/functions/contraction) | `contraction_hierarchies`, `dead_end_contraction`, `linear_contraction`, the `with_points` family |
 | Turn restrictions | `trsp`, `trsp_via`, `trsp_with_points`, `trsp_via_with_points` |
 | [Travelling salesman](https://am2222.github.io/duckrouting/functions/tsp) | `tsp`, `tsp_euclidean` |
+| [Vehicle routing](https://am2222.github.io/duckrouting/functions/vehicle-routing) | `pick_deliver`, `pick_deliver_euclidean`, `vrp_one_depot`, and `vrp` for general dispatch (not a pgRouting function) |
 | [Map matching](https://am2222.github.io/duckrouting/functions/map-matching) | `map_match`, `map_match_path` (Fast Map Matching, not a pgRouting function) |
 | Other | `chinese_postman`, `line_graph`, `extract_vertices`, `degree` |
 
@@ -84,12 +85,10 @@ Three geometry helpers — `find_close_edges`, `separate_crossing`,
 `separate_touching` — are SQL macros over DuckDB's `spatial` extension. Run
 `INSTALL spatial; LOAD spatial;` before calling one; nothing else needs it.
 
-**Not implemented by choice:** `pgr_pickDeliver`, `pgr_pickDeliverEuclidean` and
-`pgr_vrpOneDepot` — vehicle routing with capacities and time windows. Matching
-pgRouting here would mean vendoring its GPL-2.0-or-later VRP source, which would
-relicense this extension as a whole and close the door on anyone embedding it in
-a commercial product. Three functions out of 93 is not worth that. See the
-[catalog](docs/pgrouting-function-catalog.md) for the reasoning.
+Vehicle routing is the one family solved by
+[OR-Tools](https://developers.google.com/optimization/routing) rather than Boost.
+Licences of everything built in are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## How results are verified
 

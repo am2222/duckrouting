@@ -87,6 +87,8 @@ duckrouting_max_cardinality_match	1
 duckrouting_max_flow	4
 duckrouting_max_flow_min_cost	4
 duckrouting_max_flow_min_cost_cost	4
+duckrouting_pick_deliver	1
+duckrouting_pick_deliver_euclidean	1
 duckrouting_prim	1
 duckrouting_prim_bfs	4
 duckrouting_prim_dd	2
@@ -104,6 +106,8 @@ duckrouting_trsp_via_with_points	2
 duckrouting_trsp_with_points	8
 duckrouting_tsp	3
 duckrouting_tsp_euclidean	3
+duckrouting_vrp	1
+duckrouting_vrp_one_depot	1
 duckrouting_with_points	8
 duckrouting_with_points_cost	8
 duckrouting_with_points_cost_matrix	2
