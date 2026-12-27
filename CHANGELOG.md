@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/am2222/duckrouting/compare/v0.1.6...v0.1.7) (2026-12-27)
+
+
+### Features
+
+* **vrp:** add vehicle routing with capacities, time windows, and breaks ([b4b253e](https://github.com/am2222/duckrouting/commit/b4b253ef1a9a02a0c264f746968b9e1465e854c5))
+
 ## [0.1.6](https://github.com/am2222/duckrouting/compare/v0.1.5...v0.1.6) (2026-10-21)
 
 
