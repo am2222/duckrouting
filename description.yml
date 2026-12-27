@@ -1,6 +1,6 @@
 extension:
   name: duckrouting
-  description: Graph routing for DuckDB - shortest paths, flow, spanning trees and more, following pgRouting's semantics and powered by the Boost Graph Library.
+  description: Graph routing for DuckDB - shortest paths, vehicle routing, flow, spanning trees and more, following pgRouting's semantics and powered by the Boost Graph Library and OR-Tools.
   version: 0.1.7 # x-release-please-version
   language: C++
   build: cmake
@@ -68,6 +68,7 @@ docs:
     | With points | routing from a point partway along an edge, not just from a vertex |
     | Contraction | `contraction_hierarchies`, `dead_end_contraction`, `linear_contraction` |
     | Analysis | colouring, planarity, betweenness centrality, min cut, circuits, dominator tree |
+    | Vehicle routing | `vrp`, `vrp_one_depot`, `pick_deliver`, `pick_deliver_euclidean`: capacities, time windows and breaks, solved by [OR-Tools](https://developers.google.com/optimization/routing) |
     | Other | `tsp`, `tsp_euclidean`, `chinese_postman`, `line_graph`, orderings, `transitive_closure` |
 
     ### Verification
