@@ -20,6 +20,12 @@ vcpkg_from_github(
     PATCHES minimal-build.patch
 )
 
+if(VCPKG_TARGET_IS_MINGW)
+    # routing.cc has more sections than a plain object file can hold.
+    string(APPEND VCPKG_C_FLAGS " -Wa,-mbig-obj")
+    string(APPEND VCPKG_CXX_FLAGS " -Wa,-mbig-obj")
+endif()
+
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
     OPTIONS
