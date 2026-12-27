@@ -50,12 +50,6 @@ struct FunctionDoc {
 
 const FunctionDoc kFunctionDocs[] = {
     // --- metadata -----------------------------------------------------------
-    {"duckrouting_ortools_selftest",
-     {},
-     "Temporary build check: solves a small vehicle routing problem with OR-Tools and returns its cost, which is "
-     "always 40.",
-     "duckrouting_ortools_selftest()",
-     {"metadata"}},
     {"duckrouting_version",
      {"name"},
      "Greets `name` and reports the Boost version duckrouting was built against.",
@@ -415,6 +409,42 @@ const FunctionDoc kFunctionDocs[] = {
      "SELECT * FROM duckrouting_tsp_euclidean('SELECT * FROM (VALUES (1,0.0,0.0),(2,1.0,0.0),(3,1.0,1.0),(4,0.0,1.0))"
      " t(id,x,y)'); -- the perimeter of the unit square, agg_cost 4.0",
      {"routing", "tsp"}},
+
+    // --- vehicle routing ----------------------------------------------------
+    {"duckrouting_pick_deliver",
+     {"orders_sql", "vehicles_sql", "matrix_sql"},
+     "Plans routes that pick up and deliver every order within vehicle capacities and time windows, using as few "
+     "vehicles and then as little time as it can, over a cost matrix exposing start_vid, end_vid and agg_cost; "
+     "returns one row per stop, then a summary row with vehicle_seq -2.",
+     "SELECT * FROM duckrouting_pick_deliver('SELECT 1 AS id, 5 AS demand, 1 AS p_node_id, 0 AS p_open, 9 AS p_close, "
+     "2 AS d_node_id, 0 AS d_open, 9 AS d_close', 'SELECT 1 AS id, 10 AS capacity, 1 AS start_node_id, 0 AS "
+     "start_open, 9 AS start_close', 'SELECT * FROM (VALUES (1,2,3.0),(2,1,3.0)) t(start_vid,end_vid,agg_cost)');",
+     {"routing", "vehicle routing"}},
+    {"duckrouting_pick_deliver_euclidean",
+     {"orders_sql", "vehicles_sql"},
+     "The same pickup and delivery planning with straight-line distances between coordinates rather than a cost "
+     "matrix; returns the same columns without stop_id.",
+     "SELECT * FROM duckrouting_pick_deliver_euclidean('SELECT 1 AS id, 5 AS demand, 0 AS p_x, 3 AS p_y, 0 AS p_open, "
+     "9 AS p_close, 0 AS d_x, 4 AS d_y, 0 AS d_open, 9 AS d_close', 'SELECT 1 AS id, 10 AS capacity, 0 AS start_x, 0 "
+     "AS start_y, 0 AS start_open, 9 AS start_close');",
+     {"routing", "vehicle routing"}},
+    {"duckrouting_vrp_one_depot",
+     {"orders_sql", "vehicles_sql", "matrix_sql", "depot_id"},
+     "Plans deliveries from one depot within vehicle capacities and time windows, over a matrix exposing src_id, "
+     "dest_id and traveltime; the depot is itself a row of the orders query. Returns oid, opos, vid, tarrival and "
+     "tdepart, listing each order when loaded and when delivered, then a row with the total time.",
+     "SELECT * FROM duckrouting_vrp_one_depot('SELECT * FROM (VALUES (1,0,0,99,0),(2,5,0,99,1)) "
+     "t(id,order_unit,open_time,close_time,service_time)', 'SELECT 1 AS vehicle_id, 10 AS capacity', 'SELECT * FROM "
+     "(VALUES (1,2,4.0),(2,1,4.0)) t(src_id,dest_id,traveltime)', 1);",
+     {"routing", "vehicle routing"}},
+    {"duckrouting_vrp",
+     {"orders_sql", "vehicles_sql", "matrix_sql"},
+     "Plans the cheapest routes for orders with a pickup, a delivery or both. Orders may be optional at a penalty or "
+     "limited to some vehicle_ids; vehicles may have their own start and end, capacity, shift, max_duration, "
+     "fixed_cost and break. Returns one row per stop, then a row per order left out.",
+     "SELECT * FROM duckrouting_vrp('SELECT 7 AS id, 2 AS d_node_id', 'SELECT 1 AS id, 1 AS start_node_id, 1 AS "
+     "end_node_id', 'SELECT * FROM (VALUES (1,2,4.0),(2,1,4.0)) t(start_vid,end_vid,agg_cost)');",
+     {"routing", "vehicle routing"}},
 
     // --- contraction --------------------------------------------------------
     {"duckrouting_contraction_hierarchies",

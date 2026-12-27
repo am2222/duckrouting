@@ -36,29 +36,19 @@ the expected results the tests check against, are adapted from pgRouting's
 © pgRouting developers and licensed under
 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), not GPL.
 
-### The three that were left out
+### Vehicle routing
 
-`pgr_pickDeliver`, `pgr_pickDeliverEuclidean` and `pgr_vrpOneDepot` are vehicle
-routing with capacities, time windows and pickup-delivery pairing -- about 5,400
-lines across 27 files in pgRouting, and not one published algorithm but a stack
-of construction and local-search heuristics.
+`pgr_pickDeliver`, `pgr_pickDeliverEuclidean` and `pgr_vrpOneDepot` are about
+5,400 lines of pgRouting's own heuristics. Porting them would have put the whole
+extension under the GPL, so they are solved by
+[OR-Tools](https://github.com/google/or-tools) (Apache-2.0) instead. Their inputs
+and outputs were written from pgRouting's documentation, examples and sample
+data, which are CC BY-SA 3.0; its source was not used.
 
-They were deliberately not implemented:
-
-- **Vendoring pgRouting's source** would work, but GPL-2 section 2b requires the
-  distributed work to be licensed *as a whole* under GPL. One binary cannot be
-  MIT for 90 functions and GPL for three. It would relicense the entire
-  extension and stop anyone embedding it in a commercial product.
-- **A separate GPL extension** (`duckrouting_vrp`) would be the correct
-  structure if this were wanted -- two binaries, no linking between them, MIT
-  code is free to move into the GPL one. The cost is a second extension to
-  build, test, publish and keep in step with DuckDB.
-- **Clean-room implementation** would keep MIT but loses the thing that makes
-  the rest of this project checkable: route *quality* cannot be verified against
-  pgRouting the way a shortest path can. A mediocre VRP heuristic is
-  indistinguishable from a good one without a benchmark.
-
-Three functions out of 93 did not justify any of those costs.
+Route quality cannot be compared row by row the way a shortest path can, so it
+is checked against best answers instead. The tests require the exact best total
+on pgRouting's three examples. For the one-depot example that is two vehicles
+and 368.75, where pgRouting's own answer is three vehicles and 460.
 
 ---
 
@@ -134,8 +124,8 @@ Three functions out of 93 did not justify any of those costs.
 | `pgr_binaryBreadthFirstSearch` | own 0-1 BFS; Boost only for edge iteration | `duckrouting_binary_breadth_first_search` |
 | `pgr_chinesePostman`, `pgr_chinesePostmanCost` | own. Zero `boost::` symbols | `duckrouting_chinese_postman`, `duckrouting_chinese_postman_cost` |
 | `pgr_lineGraph`, `pgr_lineGraphFull` | own line-graph construction | `duckrouting_line_graph`, `duckrouting_line_graph_full` |
-| `pgr_pickDeliver`, `pgr_pickDeliverEuclidean` | own VRPPDTW heuristic, 17 source files. Zero `boost::` symbols |  |
-| `pgr_vrpOneDepot` | own legacy VRP code |  |
+| `pgr_pickDeliver`, `pgr_pickDeliverEuclidean` | own VRPPDTW heuristic, 17 source files. Zero `boost::` symbols. Solved by OR-Tools here | `duckrouting_pick_deliver`, `duckrouting_pick_deliver_euclidean` |
+| `pgr_vrpOneDepot` | own legacy VRP code. Solved by OR-Tools here | `duckrouting_vrp_one_depot` |
 | `pgr_contraction`, `pgr_deadEndContraction`, `pgr_linearContraction` | own contraction operators applied to a `boost::adjacency_list` | `duckrouting_contraction`, `duckrouting_dead_end_contraction`, `duckrouting_linear_contraction` |## Group 3 -- no C++; pure SQL / PL-pgSQL
 
 | Function | Notes | duckrouting |

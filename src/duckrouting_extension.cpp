@@ -32,7 +32,6 @@ static void LoadInternal(ExtensionLoader &loader) {
 	auto duckrouting_version_scalar_function = ScalarFunction("duckrouting_version", {LogicalType::VARCHAR},
 	                                                          LogicalType::VARCHAR, DuckroutingVersionScalarFun);
 	loader.RegisterFunction(Documented(duckrouting_version_scalar_function));
-	loader.RegisterFunction(Documented(duckrouting::GetOrToolsSelftestFunction()));
 
 	loader.RegisterFunction(Documented(duckrouting::GetDijkstraFunction()));
 	loader.RegisterFunction(Documented(duckrouting::GetDijkstraCostFunction()));
@@ -97,6 +96,10 @@ static void LoadInternal(ExtensionLoader &loader) {
 
 	loader.RegisterFunction(Documented(duckrouting::GetTspFunction()));
 	loader.RegisterFunction(Documented(duckrouting::GetTspEuclideanFunction()));
+	loader.RegisterFunction(Documented(duckrouting::GetPickDeliverFunction()));
+	loader.RegisterFunction(Documented(duckrouting::GetPickDeliverEuclideanFunction()));
+	loader.RegisterFunction(Documented(duckrouting::GetVrpOneDepotFunction()));
+	loader.RegisterFunction(Documented(duckrouting::GetVrpFunction()));
 
 	loader.RegisterFunction(Documented(duckrouting::GetContractionHierarchiesFunction()));
 	loader.RegisterFunction(Documented(duckrouting::GetWithPointsDDFunction()));
