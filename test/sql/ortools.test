@@ -1,0 +1,11 @@
+# name: test/sql/ortools.test
+# description: OR-Tools is linked and solves a problem with a known answer
+# group: [sql]
+
+require duckrouting
+
+# Two vehicles, one each side of the depot: 20 there and back, twice.
+query I
+SELECT duckrouting_ortools_selftest();
+----
+40

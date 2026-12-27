@@ -4,8 +4,10 @@ cmake_minimum_required(VERSION 3.5)
 set(TARGET_NAME duckrouting)
 
 # Dependencies are declared in ./vcpkg.json and resolved here. The routing
-# algorithms are built on the Boost Graph Library.
+# algorithms are built on the Boost Graph Library; vehicle routing on OR-Tools,
+# whose port lives in ./vcpkg_ports because upstream vcpkg has none.
 find_package(boost_graph REQUIRED CONFIG)
+find_package(ortools REQUIRED CONFIG)
 
 set(EXTENSION_NAME ${TARGET_NAME}_extension)
 set(LOADABLE_EXTENSION_NAME ${TARGET_NAME}_loadable_extension)
@@ -43,14 +45,16 @@ set(EXTENSION_SOURCES
     src/geometry.cpp
     src/transform.cpp
     src/trsp.cpp
-    src/map_match.cpp)
+    src/map_match.cpp
+    src/ortools_selftest.cpp)
 
 build_static_extension(${TARGET_NAME} ${EXTENSION_SOURCES})
 build_loadable_extension(${TARGET_NAME} " " ${EXTENSION_SOURCES})
 
-# Link Boost.Graph into both the static library and the loadable extension
-target_link_libraries(${EXTENSION_NAME} Boost::graph)
-target_link_libraries(${LOADABLE_EXTENSION_NAME} Boost::graph)
+# Link Boost.Graph and OR-Tools into both the static library and the loadable
+# extension
+target_link_libraries(${EXTENSION_NAME} Boost::graph ortools::ortools)
+target_link_libraries(${LOADABLE_EXTENSION_NAME} Boost::graph ortools::ortools)
 
 install(
   TARGETS ${EXTENSION_NAME}

@@ -32,6 +32,7 @@ static void LoadInternal(ExtensionLoader &loader) {
 	auto duckrouting_version_scalar_function = ScalarFunction("duckrouting_version", {LogicalType::VARCHAR},
 	                                                          LogicalType::VARCHAR, DuckroutingVersionScalarFun);
 	loader.RegisterFunction(Documented(duckrouting_version_scalar_function));
+	loader.RegisterFunction(Documented(duckrouting::GetOrToolsSelftestFunction()));
 
 	loader.RegisterFunction(Documented(duckrouting::GetDijkstraFunction()));
 	loader.RegisterFunction(Documented(duckrouting::GetDijkstraCostFunction()));

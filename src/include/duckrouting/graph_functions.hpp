@@ -453,6 +453,10 @@ duckdb::TableFunctionSet GetWithPointsKspFunction();
 duckdb::TableFunctionSet GetContractionHierarchiesFunction();
 duckdb::TableFunctionSet GetWithPointsDDFunction();
 
+//! Temporary: proves that OR-Tools solves, not just links, on every platform CI
+//! builds. Goes away once a real vehicle routing function covers that.
+duckdb::ScalarFunction GetOrToolsSelftestFunction();
+
 duckdb::TableFunctionSet GetTspFunction();
 duckdb::TableFunctionSet GetTspEuclideanFunction();
 

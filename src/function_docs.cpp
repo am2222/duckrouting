@@ -50,6 +50,12 @@ struct FunctionDoc {
 
 const FunctionDoc kFunctionDocs[] = {
     // --- metadata -----------------------------------------------------------
+    {"duckrouting_ortools_selftest",
+     {},
+     "Temporary build check: solves a small vehicle routing problem with OR-Tools and returns its cost, which is "
+     "always 40.",
+     "duckrouting_ortools_selftest()",
+     {"metadata"}},
     {"duckrouting_version",
      {"name"},
      "Greets `name` and reports the Boost version duckrouting was built against.",
