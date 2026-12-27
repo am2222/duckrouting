@@ -6,7 +6,7 @@
 //
 // Two things load lazily and separately. The network draws immediately
 // (97 KB gzipped), because a map that appears instantly is the point. The
-// query engine is ~36 MB and only starts when the reader asks for it, so
+// query engine is an ~11 MB download and only starts when the reader asks for it, so
 // nobody pays for it by scrolling past.
 //
 // What each mode queries and draws lives in routing-modes.js. This file owns
@@ -26,10 +26,12 @@ const status = ref('loading the network…')
 const engine = ref('cold') // cold | starting | ready | failed
 const mode = ref('dijkstra')
 const picked = ref([])
-// One value per slider key; a mode's slider edits the entry it names.
-const params = ref({ radius: 600, k: 3, gps_error: 20 })
+// One value per slider key; each slider of a mode edits the entry it names.
+const params = ref({ radius: 600, k: 3, gps_error: 20, vehicles: 3, capacity: 3 })
 const sql = ref('')
 const result = ref('')
+// Set by a mode whose legend depends on its result.
+const resultLegend = ref(null)
 const busy = ref(false)
 
 // Vertex id -> [lon, lat] and edge id -> feature, both built from the network
@@ -40,12 +42,13 @@ const featureById = new Map()
 let features = []
 
 const current = computed(() => MODES[mode.value])
+const sliders = computed(() => current.value.sliders ?? (current.value.slider ? [current.value.slider] : []))
 const grouped = computed(() => GROUPS.map(g => ({
   ...g,
   modes: Object.entries(MODES).filter(([, m]) => m.group === g.key)
 })))
 const legend = computed(() => (engine.value === 'ready' && result.value)
-  ? current.value.legend ?? null
+  ? resultLegend.value ?? current.value.legend ?? null
   : null)
 const hint = computed(() => {
   if (engine.value !== 'ready') return ''
@@ -124,8 +127,10 @@ async function run() {
     paint('lower', out.paint?.lower, { color: '#000', width: 0, opacity: 0 })
     paint('upper', out.paint?.upper, { color: '#000', width: 0, opacity: 0 })
     paint('points', out.paint?.points, { color: '#000', radius: 0, opacity: 0 })
+    resultLegend.value = out.legend ?? null
     result.value = `${out.summary} · ${ms} ms`
   } catch (error) {
+    resultLegend.value = null
     result.value = 'query failed: ' + (error?.message ?? error)
   } finally {
     busy.value = false
@@ -176,6 +181,7 @@ async function startEngine() {
 function reset() {
   picked.value = []
   result.value = ''
+  resultLegend.value = null
   sql.value = ''
   for (const id of ['area', 'lower', 'upper', 'points', 'picked']) {
     map.value?.getSource(id)?.setData(EMPTY)
@@ -268,6 +274,7 @@ onMounted(async () => {
     for (const id of ['lower', 'upper']) {
       map.value.addLayer({
         id, type: 'line', source: id,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#000', 'line-width': 0, 'line-opacity': 0 }
       })
     }
@@ -325,17 +332,17 @@ onUnmounted(() => {
         @click="setMode(key)"
       >{{ m.label }}</button>
 
-      <template v-if="current.slider && current.group === group.key && engine === 'ready'">
-        <label>
-          {{ current.slider.label }}
+      <template v-if="current.group === group.key && engine === 'ready'">
+        <label v-for="s in sliders" :key="s.key">
+          {{ s.label }}
           <input
             type="range"
-            :min="current.slider.min" :max="current.slider.max" :step="current.slider.step"
-            :value="params[current.slider.key]"
-            @input="params[current.slider.key] = Number($event.target.value)"
+            :min="s.min" :max="s.max" :step="s.step"
+            :value="params[s.key]"
+            @input="params[s.key] = Number($event.target.value)"
             @change="run"
           />
-          {{ params[current.slider.key] }}{{ current.slider.unit }}
+          {{ params[s.key] }}{{ s.unit }}
         </label>
       </template>
       <button
@@ -348,7 +355,7 @@ onUnmounted(() => {
       <div class="map" ref="mapEl"></div>
       <div v-if="engine !== 'ready'" class="overlay">
         <button v-if="engine === 'cold'" class="start" @click="startEngine">
-          Start query engine · ~36 MB
+          Start query engine · ~11 MB
         </button>
         <p v-else-if="engine === 'starting'">{{ status }}</p>
         <p v-else class="failed">{{ status }}</p>
@@ -411,6 +418,7 @@ onUnmounted(() => {
 .legend span { display: flex; align-items: center; gap: .4rem; }
 .swatch { width: 1.1rem; height: 3px; border-radius: 2px; display: inline-block; }
 .swatch.area { height: .8rem; opacity: .35; }
+.swatch.dot { flex: none; width: .7rem; height: .7rem; border-radius: 50%; }
 .status .result { color: var(--vp-c-brand-1); font-weight: 600; }
 .sql {
   font-size: .78rem; margin-top: .5rem; padding: .6rem .8rem;

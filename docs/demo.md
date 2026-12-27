@@ -16,8 +16,8 @@ server: DuckDB is compiled to WebAssembly, duckrouting is installed into it
 from the community repository, and every route below comes back from a SQL
 query run a few milliseconds earlier.
 
-The map loads immediately. The query engine is about 36&nbsp;MB, so it only
-downloads when you ask for it.
+The map loads immediately. The query engine is a download of about
+11&nbsp;MB, so it only starts when you ask for it.
 
 <ClientOnly>
   <RoutingDemo />
@@ -87,6 +87,21 @@ with [`duckrouting_tsp`](/functions/tsp), then hands that order to
 turn it back into streets. The tour re-solves on every new stop, and the order
 it chose is printed with the result — rarely the order you clicked.
 
+**Vehicle routing** shares deliveries between several vehicles. The first click
+is the depot and every later one is a delivery.
+[`duckrouting_vrp`](/functions/vehicle-routing#duckrouting-vrp) decides which
+vehicle serves which and in what order, for the shortest total distance; each
+vehicle's streets then come from
+[`duckrouting_dijkstra_via`](/functions/dijkstra#duckrouting-dijkstra-via), as
+in the tour above. The numbers under the map count deliveries in the order you
+clicked them.
+
+The sliders set how many vehicles there are and how many deliveries each can
+carry. A vehicle is only used when it shortens the total or the others are full.
+Deliveries that do not fit are left out and ringed in red. So is any place that
+one-way streets cut off from the depot, since a vehicle has to get there *and*
+back.
+
 **Map matching** is the one mode where your clicks are *not* snapped to a
 junction. Each click is a GPS fix, dropped exactly where it fell, and
 [`duckrouting_map_match_path`](/functions/map-matching) works out which
@@ -139,9 +154,10 @@ Whichever mode is selected, the exact SQL that produced what you are looking at
 is printed under the map.
 
 ::: tip Why the engine is a separate download
-DuckDB-Wasm is ~36&nbsp;MB and duckrouting adds 1.3&nbsp;MB on top. Loading
-that on page view would make every visit to this page expensive, so the map and
-the network (97&nbsp;KB) come first and the engine starts on request.
+DuckDB-Wasm is ~7&nbsp;MB to download and duckrouting adds ~4&nbsp;MB on top (34
+and 13&nbsp;MB once unpacked). Loading that on page view would make every visit
+to this page expensive, so the map and the network (97&nbsp;KB) come first and
+the engine starts on request.
 :::
 
 ::: warning Map data

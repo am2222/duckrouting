@@ -51,6 +51,9 @@ function points(ids, ctx, properties) {
   return out
 }
 
+// One colour per vehicle, so this also caps the vehicles slider.
+const FLEET = [SKY, AMBER, VIOLET, GREEN]
+
 const line = (color, width, opacity = 1) => ({ color, width, opacity })
 
 // --- geometry for map matching --------------------------------------------
@@ -494,6 +497,99 @@ export const MODES = {
         paint: { upper: line(CRIMSON, 4), points: { color: INK, radius: 6 } },
         summary: `${stops.length} stops · ${Math.round(total)} m · ` +
           `order ${visits.join(' → ')}`
+      }
+    }
+  },
+
+  vrp: {
+    label: 'Vehicle routing',
+    group: 'points',
+    needs: 'many',
+    minimum: 2,
+    hint: 'Click the depot, then the deliveries.',
+    more: 'Click to add more deliveries.',
+    sliders: [
+      { key: 'vehicles', min: 1, max: FLEET.length, step: 1, unit: '', label: 'vehicles' },
+      { key: 'capacity', min: 1, max: 8, step: 1, unit: '', label: 'deliveries each' }
+    ],
+    async run(ctx) {
+      const [depot, ...deliveries] = ctx.stops
+      const places = [...new Set(ctx.stops)]
+      // One-way streets count here, unlike in the tour above: a van has to
+      // obey them. A delivery that does not fit, or that no van can reach and
+      // return from, is left out at a penalty no detour comes close to.
+      const setup = [
+        `CREATE OR REPLACE TABLE vrp_matrix AS SELECT * FROM duckrouting_dijkstra_cost_matrix(${EDGES}, [${places.join(', ')}])`,
+        `CREATE OR REPLACE TABLE deliveries AS SELECT * FROM (VALUES\n  ` +
+          deliveries.map((node, i) => `(${i + 1}, ${node}, 1, 1000000)`).join(', ') +
+          `\n) AS t(id, d_node_id, demand, penalty)`,
+        `CREATE OR REPLACE TABLE vehicles AS SELECT id, ${depot} AS start_node_id, ${depot} AS end_node_id, ${ctx.capacity} AS capacity FROM range(1, ${ctx.vehicles + 1}) AS t(id)`
+      ]
+      const plan = `SELECT vehicle_id, stop_type, node_id, order_id, cost FROM duckrouting_vrp('FROM deliveries', 'FROM vehicles', 'FROM vrp_matrix') ORDER BY seq`
+      for (const statement of setup) await ctx.query(statement)
+      const rows = await ctx.query(plan)
+
+      const routes = new Map()
+      const leftOut = []
+      for (const r of rows) {
+        if (r.stop_type === 'unassigned') {
+          leftOut.push(Number(r.order_id))
+          continue
+        }
+        const id = Number(r.vehicle_id)
+        if (!routes.has(id)) routes.set(id, { nodes: [], orders: [], metres: 0 })
+        const route = routes.get(id)
+        const node = Number(r.node_id)
+        // Two deliveries at one junction are one stop on the way.
+        if (route.nodes.at(-1) !== node) route.nodes.push(node)
+        if (r.stop_type === 'delivery') route.orders.push(Number(r.order_id))
+        route.metres += Number(r.cost)
+      }
+      const used = [...routes].filter(([, route]) => route.orders.length)
+
+      // The plan is an order of stops; the via-router turns it into streets.
+      const driving = used.filter(([, route]) => route.nodes.length > 1)
+      const streets = driving.map(([id, route]) =>
+        `SELECT ${id} AS vehicle_id, edge FROM duckrouting_dijkstra_via(${EDGES}, [${route.nodes.join(', ')}]) WHERE edge > 0`
+      ).join('\nUNION ALL ')
+      const driven = streets ? await ctx.query(streets) : []
+
+      const colour = id => FLEET[id - 1]
+      const vehicleOf = new Map(used.flatMap(([id, route]) => route.orders.map(o => [o, id])))
+      // Vehicles share streets near the depot. Later ones are drawn narrower,
+      // on top, so that every colour using a street stays visible.
+      const lines = driving.flatMap(([id], i) => edges(
+        new Set(driven.filter(r => Number(r.vehicle_id) === id).map(r => Number(r.edge))),
+        ctx, () => ({ colour: colour(id), width: 3 + 2.5 * (driving.length - 1 - i) })
+      ))
+      const rings = [
+        ...points([depot], ctx, () => ({ colour: INK, radius: 13 })),
+        ...deliveries.flatMap((node, i) => points([node], ctx, () => ({
+          colour: vehicleOf.has(i + 1) ? colour(vehicleOf.get(i + 1)) : RED, radius: 11
+        })))
+      ]
+      const metres = used.reduce((sum, [, route]) => sum + route.metres, 0)
+      const room = ctx.vehicles * ctx.capacity
+      const cutOff = leftOut.length > Math.max(0, deliveries.length - room)
+      return {
+        sql: [...setup, plan, ...(streets ? [streets] : [])].join(';\n'),
+        upper: lines,
+        points: rings,
+        paint: {
+          upper: line(['get', 'colour'], ['get', 'width']),
+          points: { color: ['get', 'colour'], radius: ['get', 'radius'] }
+        },
+        legend: [
+          [INK, 'depot', 'dot'],
+          ...used.map(([id, route]) =>
+            [colour(id), `vehicle ${id}: ${route.orders.join(' → ')} · ${Math.round(route.metres)} m`]),
+          ...(leftOut.length ? [[RED, `left out: ${leftOut.join(', ')}`, 'dot']] : [])
+        ],
+        summary: !vehicleOf.size
+          ? 'one-way streets cut that depot off — press clear and pick another'
+          : `${vehicleOf.size} of ${deliveries.length} deliveries · ` +
+          `${used.length} vehicle${used.length === 1 ? '' : 's'} · ${Math.round(metres)} m` +
+          (cutOff ? ' · one-way streets cut some places off from the depot' : '')
       }
     }
   },
