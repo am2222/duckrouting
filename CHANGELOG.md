@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/am2222/duckrouting/compare/v0.1.7...v0.1.8) (2026-12-27)
+
+
+### Features
+
+* **docs:** add interactive vehicle routing demo ([1a6090f](https://github.com/am2222/duckrouting/commit/1a6090f656949677447e370e775e0d1ab19bfe8d))
+
 ## [0.1.7](https://github.com/am2222/duckrouting/compare/v0.1.6...v0.1.7) (2026-12-27)
 
 
